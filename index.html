@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>AI Text-to-Paragraph Formatter (vLLM / hyenode)</title>
+    <style>
+        :root {
+            --primary-bg: #f4f7f9;
+            --secondary-bg: #ffffff;
+            --border-color: #d1d9e0;
+            --text-color: #333;
+            --primary-blue: #007bff;
+            --primary-green: #28a745;
+            --primary-red: #dc3545;
+            --light-red-bg: #ffe6e6;
+            --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--primary-bg);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            font-size: 14px;
+        }
+
+        .main-container {
+            max-width: 1200px;
+            margin: auto;
+            background: var(--secondary-bg);
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 20px;
+        }
+        .tab-button {
+            padding: 10px 20px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-size: 16px;
+            border-bottom: 3px solid transparent;
+            transition: all 0.2s ease-in-out;
+        }
+        .tab-button:hover { background-color: #f0f0f0; }
+        .tab-button.active {
+            border-bottom-color: var(--primary-blue);
+            font-weight: bold;
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* Fieldset and Legend */
+        fieldset {
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        legend {
+            font-weight: bold;
+            font-size: 1.1em;
+            padding: 0 10px;
+            color: #34495e;
+        }
+        
+        /* Form Elements */
+        textarea, select, input[type="text"] {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 1em;
+            margin-top: 5px;
+        }
+        textarea {
+            height: 300px;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+
+        /* Buttons */
+        button {
+            padding: 10px 15px;
+            font-size: 1em;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        #format-btn { background-color: var(--primary-green); width: 100%; padding: 15px; margin-top: 20px; font-size: 1.2em; }
+        #format-btn:hover:enabled { background-color: #218838; }
+        #save-txt-btn, #test-conn-btn { background-color: var(--primary-blue); }
+        #save-txt-btn:hover, #test-conn-btn:hover { background-color: #0069d9; }
+
+        /* Results */
+        .results-area {
+            background-color: #f8f9fa;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            padding: 15px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            min-height: 200px;
+            margin-top: 10px;
+            line-height: 1.6;
+        }
+        .output-controls { margin-top: 15px; text-align: right; }
+
+        /* Connection status */
+        #conn-test-result {
+            margin-left: 10px;
+            font-weight: bold;
+            padding: 8px;
+            border-radius: 4px;
+            display: inline-block;
+        }
+        .api-test-success { color: var(--primary-green); background-color: #eaf6ec; }
+        .api-test-failure { color: var(--primary-red); background-color: var(--light-red-bg); }
+        .muted { color: #666; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <h1>AI Text-to-Paragraph Formatter</h1>
+
+        <div class="tabs">
+            <button class="tab-button active" onclick="openTab(event, 'formatter-tab')">📝 Text Formatter</button>
+            <button class="tab-button" onclick="openTab(event, 'connection-tab')">🔌 Connection</button>
+        </div>
+
+        <!-- Formatter Tab -->
+        <div id="formatter-tab" class="tab-content active">
+            <fieldset>
+                <legend>Input Text</legend>
+                <label for="lecture-input">Paste the raw transcript from your lectures here:</label>
+                <textarea id="lecture-input" placeholder="Enter raw lecture transcript..."></textarea>
+            </fieldset>
+
+            <fieldset>
+                <legend>Controls</legend>
+                <div>
+                    <label for="model-select">AI Model (ignored by vLLM server):</label>
+                    <select id="model-select" disabled>
+                        <option>served-by-vllm (server default)</option>
+                    </select>
+                    <div class="muted">The server selects the model; this dropdown is decorative.</div>
+                </div>
+                <button id="format-btn">Format Text</button>
+            </fieldset>
+            
+            <fieldset>
+                <legend>Formatted Output</legend>
+                <div id="output-paragraphs" class="results-area">Your formatted text will appear here...</div>
+                <div class="output-controls">
+                    <button id="save-txt-btn">💾 Save as .txt</button>
+                </div>
+            </fieldset>
+        </div>
+
+        <!-- Connection Tab -->
+        <div id="connection-tab" class="tab-content">
+            <fieldset>
+                <legend>Endpoint & Token (Hardcoded)</legend>
+                <label for="endpoint-url">Endpoint:</label>
+                <input type="text" id="endpoint-url" value="https://hyenode.cmihandbook.com/v1/chat/completions" disabled />
+                <label>Token:</label>
+                <input type="text" value="(hardcoded in script)" disabled />
+                <div style="margin-top:10px;">
+                    <button id="test-conn-btn">Test Connection</button>
+                    <span id="conn-test-result"></span>
+                </div>
+                <p class="muted" style="margin-top:10px;">
+                    If you encounter a browser CORS error, allow your page’s origin on the server or use a local proxy.
+                </p>
+            </fieldset>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // =========================
+            // vLLM / hyenode constants
+            // =========================
+            const API_URL = "https://hyenode.cmihandbook.com/v1/chat/completions";
+            const API_KEY = "REPLACE_WITH_YOUR_TOKEN"; // ← Hardcode here
+
+            const App = {
+                dom: {},
+
+                init() {
+                    this.cacheDom();
+                    this.bindEvents();
+                },
+
+                cacheDom() {
+                    const ids = [
+                        'lecture-input', 'model-select', 'format-btn', 'output-paragraphs',
+                        'save-txt-btn', 'test-conn-btn', 'conn-test-result'
+                    ];
+                    ids.forEach(id => {
+                        const key = id.replace(/-(\w)/g, (_, g) => g.toUpperCase());
+                        this.dom[key] = document.getElementById(id);
+                    });
+                },
+
+                bindEvents() {
+                    this.dom.formatBtn.addEventListener('click', () => this.formatLectureText());
+                    this.dom.saveTxtBtn.addEventListener('click', () => this.saveFormattedText());
+                    this.dom.testConnBtn.addEventListener('click', () => this.testConnection());
+                },
+
+                // -------- hyenode call (OpenAI-style JSON) --------
+                async callHyenode(system_prompt, user_prompt) {
+                    const payload = {
+                        messages: [
+                            { role: "system", content: system_prompt },
+                            { role: "user",   content: user_prompt }
+                        ],
+                        temperature: 0.1,
+                        top_p: 1.0,
+                        max_tokens: 800
+                        // No 'model' field needed; vLLM serves configured model
+                    };
+
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${API_KEY}`
+                        },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        let message = response.statusText;
+                        try {
+                            const err = await response.json();
+                            message = err?.error?.message || message;
+                        } catch (_) {}
+                        throw new Error(`vLLM API Error: ${message}`);
+                    }
+
+                    const data = await response.json();
+                    const content = data?.choices?.[0]?.message?.content;
+                    if (!content) throw new Error("Unexpected response shape from vLLM.");
+                    return content.trim();
+                },
+
+                preprocessText(rawText) {
+                    const lines = rawText.split('\n');
+                    const cleanedLines = [];
+
+                    for (const line of lines) {
+                        let trimmedLine = line.trim();
+
+                        if (!trimmedLine || trimmedLine.startsWith('---')) continue;
+
+                        if (
+                            trimmedLine.startsWith('Presenter:') ||
+                            trimmedLine.match(/started transcription|stopped transcription/i) ||
+                            trimmedLine.match(/^\w+,\s\w+\s\d{1,2}:\d{2}/) ||
+                            trimmedLine.match(/^\d{1,2}:\d{2}/) ||
+                            trimmedLine.match(/\d+h \d+m \d+s/)
+                        ) {
+                            continue;
+                        }
+
+                        trimmedLine = trimmedLine.replace(/^Dr\.\s[\w\s]+(\s\w+\s\d{1,2},\s\d{4}|\s-\s)/, '');
+                        trimmedLine = trimmedLine.replace(/^AMS\s-\s.*/, '');
+
+                        if (trimmedLine.split(' ').length < 3 && !trimmedLine.endsWith('.')) continue;
+
+                        cleanedLines.push(trimmedLine);
+                    }
+
+                    return cleanedLines.join(' ');
+                },
+
+                async formatLectureText() {
+                    const rawText = this.dom.lectureInput.value;
+                    if (!rawText.trim()) {
+                        alert("Please paste the lecture transcript into the input box.");
+                        return;
+                    }
+
+                    this.dom.formatBtn.disabled = true;
+                    this.dom.outputParagraphs.textContent = "Step 1: Cleaning up raw transcript...";
+
+                    try {
+                        const cleanedText = this.preprocessText(rawText);
+                        if (!cleanedText) {
+                            throw new Error("Could not extract any valid lecture content from the input. Please check the format.");
+                        }
+
+                        this.dom.outputParagraphs.textContent = "Step 2: AI is identifying breakpoints...";
+
+                        const PARSE_SYMBOL = "%%PARAGRAPH%%";
+                        const system_prompt = `You are a text segmentation tool. Your only task is to insert the specific marker "${PARSE_SYMBOL}" into the text at points that represent a logical paragraph break. Do not alter, correct, or change the original text in any other way.`;
+                        const user_prompt = `Please process the following text. Insert "${PARSE_SYMBOL}" where a new paragraph should begin. The original text must remain completely unchanged.\n\n---RAW TEXT---\n${cleanedText}`;
+
+                        const aiOutputWithSymbols = await this.callHyenode(system_prompt, user_prompt);
+
+                        this.dom.outputParagraphs.textContent = "Step 3: Formatting final output...";
+
+                        const finalParsedText = aiOutputWithSymbols.replace(new RegExp(PARSE_SYMBOL, 'g'), '\n\n');
+                        this.dom.outputParagraphs.textContent = finalParsedText;
+
+                    } catch (e) {
+                        console.error("Formatting failed:", e);
+                        this.dom.outputParagraphs.textContent = `An error occurred: ${e.message}`;
+                    } finally {
+                        this.dom.formatBtn.disabled = false;
+                    }
+                },
+
+                // Save content as .txt
+                saveContent(content, filename) {
+                    if (!content || content === "Your formatted text will appear here...") {
+                        alert("There is no formatted text to save.");
+                        return;
+                    }
+                    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                },
+
+                saveFormattedText() {
+                    const contentToSave = this.dom.outputParagraphs.textContent;
+                    this.saveContent(contentToSave, 'formatted_lecture.txt');
+                },
+
+                async testConnection() {
+                    const resEl = this.dom.connTestResult;
+                    resEl.textContent = "Testing…";
+                    resEl.className = "";
+
+                    try {
+                        const reply = await this.callHyenode(
+                            "You are a tool that responds with a single word.",
+                            "Reply with: pong"
+                        );
+                        if (reply.toLowerCase().includes("pong")) {
+                            resEl.textContent = "✅ Connected";
+                            resEl.className = "api-test-success";
+                        } else {
+                            resEl.textContent = "⚠️ Unexpected reply (connected but content mismatch)";
+                            resEl.className = "api-test-failure";
+                        }
+                    } catch (err) {
+                        resEl.textContent = `❌ ${err.message}`;
+                        resEl.className = "api-test-failure";
+                    }
+                }
+            };
+
+            App.init();
+        });
+
+        // Helper function for tab navigation
+        function openTab(event, tabId) {
+            document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+            document.querySelectorAll('.tab-button').forEach(tb => tb.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            event.currentTarget.classList.add('active');
+        }
+    </script>
+</body>
+</html>
